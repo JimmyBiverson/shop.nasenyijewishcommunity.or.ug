@@ -36,11 +36,15 @@
                     <h2>{{ $heroProduct->name }}</h2>
                     <p class="product-price">{{ $heroProduct->priceLabel() }}</p>
                     @if ($heroProduct->canBePurchasedWithoutOptions())
-                        <form action="{{ route('cart.store', ['product' => $heroProduct->id]) }}" method="POST">
-                            @csrf
-                            <input type="hidden" name="quantity" value="1">
-                            <button class="primary-button" type="submit">Add to bag</button>
-                        </form>
+                        @auth
+                            <form action="{{ route('cart.store', ['product' => $heroProduct->id]) }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="quantity" value="1">
+                                <button class="primary-button" type="submit">Add to bag</button>
+                            </form>
+                        @else
+                            <a class="primary-button" href="{{ route('register') }}">Create an account to shop</a>
+                        @endauth
                     @else
                         <a class="primary-button" href="{{ route('products.show', ['product' => $heroProduct->slug]) }}">View product</a>
                     @endif

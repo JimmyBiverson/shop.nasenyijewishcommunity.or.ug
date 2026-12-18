@@ -6,22 +6,28 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\PesapalIpnController;
 use App\Http\Controllers\PublicProductImageController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [StorefrontController::class, 'home'])->name('home');
 Route::get('/sitemap.xml', [StorefrontController::class, 'sitemap'])->name('sitemap');
+Route::get('/payments/pesapal/ipn', PesapalIpnController::class)
+    ->middleware('throttle:120,1')
+    ->name('pesapal.ipn');
 Route::get('/store-media/{path}', [PublicProductImageController::class, 'show'])
     ->where('path', '.*')
     ->name('store-media.show');
 Route::get('/shop', [StorefrontController::class, 'index'])->name('shop.index');
 Route::get('/product/{product:slug}', [StorefrontController::class, 'show'])->name('products.show');
 
-Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::post('/cart/{product}', [CartController::class, 'store'])->name('cart.store');
-Route::patch('/cart/items/{cartKey}', [CartController::class, 'update'])->name('cart.update');
-Route::delete('/cart/items/{cartKey}', [CartController::class, 'destroy'])->name('cart.destroy');
+Route::middleware('auth')->group(function (): void {
+    Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+    Route::post('/cart/{product}', [CartController::class, 'store'])->name('cart.store');
+    Route::patch('/cart/items/{cartKey}', [CartController::class, 'update'])->name('cart.update');
+    Route::delete('/cart/items/{cartKey}', [CartController::class, 'destroy'])->name('cart.destroy');
+});
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');

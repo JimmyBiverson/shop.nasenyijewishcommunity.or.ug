@@ -44,7 +44,7 @@
             </div>
             <p class="product-description">{{ $product->short_description }}</p>
 
-            @if ($product->options)
+            @if (auth()->check() && $product->options)
                 <form class="purchase-form" action="{{ route('cart.store', ['product' => $product->id]) }}" method="POST">
                     @csrf
                     <label for="product-option">Choose an option</label>
@@ -60,15 +60,20 @@
                     <input id="product-quantity" type="number" name="quantity" value="1" min="1" max="99" required>
                     <button class="primary-button" type="submit">Add to bag</button>
                 </form>
-            @elseif ($product->stock_quantity === 0)
+            @elseif (auth()->check() && $product->stock_quantity === 0)
                 <p class="stock-message">Currently out of stock.</p>
-            @else
+            @elseif (auth()->check())
                 <form class="purchase-form" action="{{ route('cart.store', ['product' => $product->id]) }}" method="POST">
                     @csrf
                     <label for="product-quantity">Quantity</label>
                     <input id="product-quantity" type="number" name="quantity" value="1" min="1" max="{{ $product->stock_quantity ?? 99 }}" required>
                     <button class="primary-button" type="submit">Add to bag</button>
                 </form>
+            @else
+                <div class="purchase-form">
+                    <a class="primary-button" href="{{ route('register') }}">Create an account to shop</a>
+                    <p class="auth-switch">Already have an account? <a href="{{ route('login') }}">Sign in</a></p>
+                </div>
             @endif
 
             @if ($product->stock_quantity !== null)

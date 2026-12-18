@@ -32,6 +32,8 @@ class StorefrontTest extends TestCase
 
         $response->assertOk()
             ->assertSee($publishedProduct->name)
+            ->assertSee('Create an account to shop')
+            ->assertDontSee('Add to bag')
             ->assertDontSee('Blue Hidden Kippah');
     }
 
@@ -53,6 +55,20 @@ class StorefrontTest extends TestCase
             ->assertSee($publishedProduct->name)
             ->assertSee('data-showcase-step=')
             ->assertDontSee('Unpublished Showcase Kippah');
+    }
+
+    public function test_guest_sees_an_account_prompt_for_the_featured_homepage_product(): void
+    {
+        Product::factory()->create([
+            'name' => 'Featured Nasenyi Kippah',
+            'slug' => 'featured-nasenyi-kippah',
+            'is_featured' => true,
+        ]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Create an account to shop')
+            ->assertDontSee('Add to bag');
     }
 
     public function test_homepage_hero_frames_remain_controlled_by_the_scroll_animation(): void
@@ -78,6 +94,22 @@ class StorefrontTest extends TestCase
             ->assertSee('property="og:title" content="Shareable Nasenyi Kippah | Nasenyi Jewish Community"', false)
             ->assertSee('property="og:image" content="'.asset('social-preview.jpg').'"', false)
             ->assertSee('name="twitter:card" content="summary_large_image"', false);
+    }
+
+    public function test_guest_can_view_product_details_and_is_prompted_to_create_an_account_to_shop(): void
+    {
+        $product = Product::factory()->create([
+            'slug' => 'guest-viewable-kippah',
+            'image_path' => null,
+        ]);
+
+        $this->get(route('products.show', ['product' => $product->slug]))
+            ->assertOk()
+            ->assertSee($product->name)
+            ->assertSee('Product details')
+            ->assertSee('Create an account to shop')
+            ->assertSee(route('register'))
+            ->assertDontSee(route('cart.store', ['product' => $product->id]));
     }
 
     public function test_sitemap_includes_published_products_only(): void
@@ -121,6 +153,7 @@ class StorefrontTest extends TestCase
 
     public function test_cart_uses_the_selected_option_price_instead_of_a_submitted_price(): void
     {
+        $customer = User::factory()->create();
         $product = Product::factory()->create([
             'options' => [
                 ['label' => 'Small / Black', 'price' => '6.00', 'stock_quantity' => null],
@@ -128,7 +161,7 @@ class StorefrontTest extends TestCase
             ],
         ]);
 
-        $response = $this->post(route('cart.store', ['product' => $product->id]), [
+        $response = $this->actingAs($customer)->post(route('cart.store', ['product' => $product->id]), [
             'option' => 1,
             'quantity' => 2,
             'price' => '0.01',
@@ -142,11 +175,26 @@ class StorefrontTest extends TestCase
             ->assertSee('$18.00');
     }
 
+    public function test_guest_cannot_view_or_modify_the_shopping_bag(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->get(route('cart.index'))
+            ->assertRedirect(route('login'));
+
+        $this->post(route('cart.store', ['product' => $product->id]), ['quantity' => 1])
+            ->assertRedirect(route('login'));
+
+        $this->assertSame([], session('cart', []));
+    }
+
     public function test_cart_rejects_a_quantity_above_tracked_stock(): void
     {
+        $customer = User::factory()->create();
         $product = Product::factory()->create(['stock_quantity' => 1]);
 
-        $this->from(route('products.show', ['product' => $product->slug]))
+        $this->actingAs($customer)
+            ->from(route('products.show', ['product' => $product->slug]))
             ->post(route('cart.store', ['product' => $product->id]), ['quantity' => 2])
             ->assertRedirect(route('products.show', ['product' => $product->slug]))
             ->assertSessionHasErrors('cart');

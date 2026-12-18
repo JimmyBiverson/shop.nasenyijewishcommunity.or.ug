@@ -54,6 +54,7 @@ class SettingsControllerTest extends TestCase
                 'environment' => 'sandbox',
                 'consumer_key' => 'merchant-key-value',
                 'consumer_secret' => 'pesapal-secret-value',
+                'current_password' => 'password',
             ])
             ->assertRedirect(route('admin.settings.index'));
 
@@ -77,6 +78,102 @@ class SettingsControllerTest extends TestCase
             ->assertSee('Saved — leave blank to keep it')
             ->assertDontSee('smtp-secret-value')
             ->assertDontSee('pesapal-secret-value');
+    }
+
+    public function test_admin_can_save_production_credentials_and_register_the_shop_ipn(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        config(['app.url' => 'https://shop.example']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://pay.pesapal.com/v3/api/Auth/RequestToken' => Http::response([
+                'status' => '200',
+                'token' => 'production-access-token',
+            ]),
+            'https://pay.pesapal.com/v3/api/URLSetup/RegisterIPN' => Http::response([
+                'status' => '200',
+                'url' => 'https://shop.example/payments/pesapal/ipn',
+                'ipn_id' => '8f69231f-e317-46b8-b16c-f9ac50cecc6b',
+            ]),
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.settings.pesapal.update'), [
+                'environment' => 'production',
+                'consumer_key' => 'production-merchant-key',
+                'consumer_secret' => 'production-merchant-secret',
+                'current_password' => 'password',
+                'register_ipn' => '1',
+            ])
+            ->assertRedirect(route('admin.settings.index'))
+            ->assertSessionHas('success', 'Pesapal settings saved and the shop IPN registered.');
+
+        $this->assertSame('production', app(StoreSettings::class)->all()['payments.pesapal.environment']);
+        $this->assertSame('8f69231f-e317-46b8-b16c-f9ac50cecc6b', app(StoreSettings::class)->all()['payments.pesapal.notification_id']);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/URLSetup/RegisterIPN')
+            && $request->hasHeader('Authorization', 'Bearer production-access-token')
+            && $request['url'] === 'https://shop.example/payments/pesapal/ipn'
+            && $request['ipn_notification_type'] === 'GET');
+    }
+
+    public function test_production_settings_require_new_credentials_when_changing_environment(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        app(StoreSettings::class)->putMany([
+            'payments.pesapal.environment' => 'sandbox',
+            'payments.pesapal.consumer_key' => 'sandbox-merchant-key',
+            'payments.pesapal.consumer_secret' => 'sandbox-merchant-secret',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.settings.index'))
+            ->put(route('admin.settings.pesapal.update'), [
+                'environment' => 'production',
+                'current_password' => 'password',
+            ])
+            ->assertRedirect(route('admin.settings.index'))
+            ->assertSessionHasErrors('consumer_key');
+
+        $this->assertSame('sandbox', app(StoreSettings::class)->all()['payments.pesapal.environment']);
+    }
+
+    public function test_admin_password_confirmation_is_required_before_saving_pesapal_settings(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.settings.index'))
+            ->put(route('admin.settings.pesapal.update'), [
+                'environment' => 'sandbox',
+                'consumer_key' => 'merchant-key',
+                'consumer_secret' => 'merchant-secret',
+                'current_password' => 'incorrect-password',
+            ])
+            ->assertRedirect(route('admin.settings.index'))
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertDatabaseMissing('store_settings', [
+            'key' => 'payments.pesapal.consumer_key',
+        ]);
+        $this->assertArrayNotHasKey('current_password', session('_old_input', []));
+    }
+
+    public function test_pesapal_settings_show_the_shop_ipn_url_and_saved_notification_id(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        config(['app.url' => 'https://shop.example']);
+        app(StoreSettings::class)->putMany([
+            'payments.pesapal.notification_id' => '8f69231f-e317-46b8-b16c-f9ac50cecc6b',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.index'))
+            ->assertOk()
+            ->assertSee('https://shop.example/payments/pesapal/ipn')
+            ->assertSee('8f69231f-e317-46b8-b16c-f9ac50cecc6b')
+            ->assertSee('Confirm your admin password')
+            ->assertSee('Save and register notification URL');
     }
 
     public function test_admin_can_test_pesapal_credentials_without_creating_a_payment(): void
@@ -127,6 +224,30 @@ class SettingsControllerTest extends TestCase
             ->post(route('admin.settings.pesapal.test'))
             ->assertRedirect()
             ->assertSessionHasErrors('pesapal_settings');
+    }
+
+    public function test_admin_sees_the_pesapal_http_status_when_credentials_are_rejected(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        app(StoreSettings::class)->putMany([
+            'payments.pesapal.environment' => 'production',
+            'payments.pesapal.consumer_key' => 'production-merchant-key',
+            'payments.pesapal.consumer_secret' => 'production-merchant-secret',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://pay.pesapal.com/v3/api/Auth/RequestToken' => Http::response([
+                'status' => '401',
+                'error' => ['code' => 'invalid_credentials'],
+            ], 401),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.settings.pesapal.test'))
+            ->assertRedirect()
+            ->assertSessionHasErrors([
+                'pesapal_settings' => 'Pesapal returned HTTP 401 during authentication.',
+            ]);
     }
 
     public function test_admin_can_send_a_test_email_to_the_configured_store_inbox(): void

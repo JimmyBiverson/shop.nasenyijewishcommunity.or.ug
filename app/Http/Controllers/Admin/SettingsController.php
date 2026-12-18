@@ -6,15 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Services\PesapalClient;
 use App\Services\StoreMailSettings;
 use App\Services\StoreSettings;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
-use UnexpectedValueException;
 
 class SettingsController extends Controller
 {
@@ -37,7 +36,9 @@ class SettingsController extends Controller
                 'password_configured' => filled($values['email.smtp_password'] ?? null),
             ],
             'pesapal' => [
-                'environment' => $values['payments.pesapal.environment'] ?? 'sandbox',
+                'environment' => $pesapalClient->environment(),
+                'notification_id' => $pesapalClient->notificationId(),
+                'notification_url' => $pesapalClient->notificationUrl(),
                 'consumer_key_configured' => filled($values['payments.pesapal.consumer_key'] ?? null),
                 'consumer_secret_configured' => filled($values['payments.pesapal.consumer_secret'] ?? null),
             ],
@@ -97,28 +98,72 @@ class SettingsController extends Controller
         return back()->with('success', 'Test email sent to the configured store inbox.');
     }
 
-    public function updatePesapal(Request $request, StoreSettings $settings): RedirectResponse
-    {
+    public function updatePesapal(
+        Request $request,
+        StoreSettings $settings,
+        PesapalClient $pesapalClient,
+    ): RedirectResponse {
         $validated = $request->validate([
-            'environment' => ['required', Rule::in(['sandbox', 'live'])],
-            'consumer_key' => ['nullable', 'string', 'max:1024'],
-            'consumer_secret' => ['nullable', 'string', 'max:2048'],
+            'current_password' => ['required', 'current_password'],
+            'environment' => ['required', Rule::in(['sandbox', 'production'])],
+            'consumer_key' => ['nullable', 'required_with:consumer_secret', 'string', 'max:1024'],
+            'consumer_secret' => ['nullable', 'required_with:consumer_key', 'string', 'max:2048'],
+            'notification_id' => ['nullable', 'uuid'],
+            'register_ipn' => ['sometimes', 'boolean'],
         ]);
+        $existing = $settings->all();
+        $environmentChanged = $validated['environment'] !== $this->pesapalEnvironment($existing['payments.pesapal.environment'] ?? 'sandbox');
+        $hasNewCredentials = filled($validated['consumer_key'] ?? null) || filled($validated['consumer_secret'] ?? null);
+
+        if ($environmentChanged && ! $hasNewCredentials) {
+            throw ValidationException::withMessages([
+                'consumer_key' => 'Enter the credentials issued for the selected Pesapal environment.',
+            ]);
+        }
+
+        $consumerKey = filled($validated['consumer_key'] ?? null)
+            ? $validated['consumer_key']
+            : ($existing['payments.pesapal.consumer_key'] ?? '');
+        $consumerSecret = filled($validated['consumer_secret'] ?? null)
+            ? $validated['consumer_secret']
+            : ($existing['payments.pesapal.consumer_secret'] ?? '');
+        $notificationId = $validated['notification_id'] ?? null;
+
+        if (blank($notificationId) && ! $environmentChanged && ! $hasNewCredentials) {
+            $notificationId = $existing['payments.pesapal.notification_id'] ?? null;
+        }
+
+        if ($request->boolean('register_ipn')) {
+            $notificationId = null;
+        }
 
         $settings->putMany([
             'payments.pesapal.environment' => $validated['environment'],
+            'payments.pesapal.consumer_key' => $consumerKey,
+            'payments.pesapal.consumer_secret' => $consumerSecret,
+            'payments.pesapal.notification_id' => $notificationId ?? '',
         ]);
 
-        $credentials = array_filter([
-            'payments.pesapal.consumer_key' => $validated['consumer_key'] ?? null,
-            'payments.pesapal.consumer_secret' => $validated['consumer_secret'] ?? null,
-        ], fn (?string $value): bool => filled($value));
+        if ($request->boolean('register_ipn')) {
+            try {
+                $notificationId = $pesapalClient->registerIpn();
+            } catch (InvalidArgumentException|RuntimeException $exception) {
+                return back()->withErrors([
+                    'pesapal_settings' => $exception->getMessage(),
+                ]);
+            }
 
-        if ($credentials !== []) {
-            $settings->putMany($credentials);
+            $settings->putMany([
+                'payments.pesapal.notification_id' => $notificationId,
+            ]);
         }
 
-        return redirect()->route('admin.settings.index')->with('success', 'Pesapal settings saved securely.');
+        return redirect()->route('admin.settings.index')->with(
+            'success',
+            $request->boolean('register_ipn')
+                ? 'Pesapal settings saved and the shop IPN registered.'
+                : 'Pesapal settings saved securely.',
+        );
     }
 
     public function testPesapal(PesapalClient $pesapalClient): RedirectResponse
@@ -131,14 +176,17 @@ class SettingsController extends Controller
 
         try {
             $pesapalClient->testConnection();
-        } catch (ConnectionException|RequestException|InvalidArgumentException|UnexpectedValueException $exception) {
-            report($exception);
-
+        } catch (InvalidArgumentException|RuntimeException $exception) {
             return back()->withErrors([
-                'pesapal_settings' => 'Pesapal could not verify these credentials. Check the environment and merchant keys.',
+                'pesapal_settings' => $exception->getMessage(),
             ]);
         }
 
         return back()->with('success', 'Pesapal credentials verified. This test did not create a transaction.');
+    }
+
+    private function pesapalEnvironment(string $environment): string
+    {
+        return in_array($environment, ['live', 'production'], true) ? 'production' : $environment;
     }
 }

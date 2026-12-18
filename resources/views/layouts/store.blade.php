@@ -50,9 +50,13 @@
                 {{ auth()->check() ? 'Account' : 'Sign in' }}
             </a>
             <a class="shop-mobile" href="{{ route('shop.index') }}">Shop</a>
-            <a class="cart-button" href="{{ route('cart.index') }}" aria-label="Shopping bag, {{ $cartCount }} items">
-                Bag <span id="cart-count">{{ $cartCount }}</span>
-            </a>
+            @auth
+                <a class="cart-button" href="{{ route('cart.index') }}" aria-label="Shopping bag, {{ $cartCount }} items">
+                    Bag <span id="cart-count">{{ $cartCount }}</span>
+                </a>
+            @else
+                <a class="cart-button" href="{{ route('register') }}">Create account</a>
+            @endauth
         </div>
     </header>
 

@@ -86,18 +86,18 @@
             {{ $pesapalConfigured ? 'Credentials saved' : 'Not configured' }}
         </span>
     </div>
-    <p class="settings-intro">Enter the merchant consumer key and secret supplied for this store. The connection test requests an access token only; it does not initiate a payment.</p>
+    <p class="settings-intro">Configure the shop’s Pesapal API 3.0 merchant credentials and register this shop’s IPN. The connection test checks authentication only; it does not create a transaction.</p>
 
-    <form class="admin-product-form settings-form" action="{{ route('admin.settings.pesapal.update') }}" method="POST">
+    <form class="admin-product-form settings-form" action="{{ route('admin.settings.pesapal.update') }}" method="POST" autocomplete="off">
         @csrf
         @method('PUT')
         <div class="form-section">
             <h3>Merchant credentials</h3>
-            <div class="form-grid">
+            <div class="form-grid form-grid-three">
                 <label for="environment">Environment
                     <select id="environment" name="environment" required>
                         <option value="sandbox" @selected(old('environment', $pesapal['environment']) === 'sandbox')>Sandbox / test</option>
-                        <option value="live" @selected(old('environment', $pesapal['environment']) === 'live')>Live payments</option>
+                        <option value="production" @selected(old('environment', $pesapal['environment']) === 'production')>Production</option>
                     </select>
                 </label>
                 <label for="consumer_key">Consumer key
@@ -106,19 +106,29 @@
                 <label for="consumer_secret">Consumer secret
                     <input id="consumer_secret" name="consumer_secret" type="password" value="" autocomplete="new-password" placeholder="{{ $pesapal['consumer_secret_configured'] ? 'Saved — leave blank to keep it' : 'Enter merchant consumer secret' }}">
                 </label>
+                <label for="notification_id">Notification ID (IPN)
+                    <input id="notification_id" name="notification_id" type="text" value="{{ old('notification_id', $pesapal['notification_id'] ?? '') }}" maxlength="36" autocomplete="off" placeholder="Register the shop IPN or enter an existing ID">
+                </label>
+                <label for="current_password">Confirm your admin password
+                    <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+                </label>
             </div>
-            <p class="settings-hint">Use only credentials issued for the client's Pesapal merchant account. Sandbox is selected by default; live credentials are stored separately from source code and encrypted at rest.</p>
+            <p class="settings-hint">IPN URL for this shop: <code>{{ $pesapal['notification_url'] }}</code>. Register it with Pesapal as a GET notification for this merchant and environment. Production IPN registration requires APP_URL to use the shop’s public HTTPS address. Credentials are encrypted at rest; leave both key fields blank to keep saved credentials.</p>
+            @if ($pesapal['notification_id'])
+                <p class="settings-hint">Saved notification ID: <code>{{ $pesapal['notification_id'] }}</code></p>
+            @endif
             <div class="form-actions">
                 <button class="primary-button" type="submit">Save Pesapal settings</button>
+                <button class="outline-button" type="submit" name="register_ipn" value="1">Save and register notification URL</button>
             </div>
         </div>
     </form>
 
-    <form class="settings-test-form" action="{{ route('admin.settings.pesapal.test') }}" method="POST">
+    <form class="settings-test-form" action="{{ route('admin.settings.pesapal.test') }}" method="POST" autocomplete="off">
         @csrf
         <button class="outline-button" type="submit">Test Pesapal connection</button>
     </form>
-    <p class="settings-warning">Paid checkout remains unavailable until the store's delivery areas, fees and fulfilment terms are confirmed. No shipping policy or amount is assumed here.</p>
+    <p class="settings-warning">This configures Pesapal and registers the shop’s notification URL. Customer order checkout remains disabled until order processing and delivery terms are configured.</p>
 </section>
 
 <aside class="settings-key-note">

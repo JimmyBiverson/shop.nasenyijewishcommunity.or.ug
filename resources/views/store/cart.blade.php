@@ -61,7 +61,7 @@
             <aside class="cart-summary">
                 <p class="eyebrow">Order summary</p>
                 <div class="summary-row"><span>Subtotal</span><strong>{{ $subtotal }}</strong></div>
-                <p class="summary-note">Shipping and payment will be confirmed before checkout. Online payment is not available until the shop's Pesapal account is configured.</p>
+                <p class="summary-note">Online payment will be available after the shop’s order processing and delivery options are configured.</p>
                 <a class="outline-button" href="{{ route('shop.index') }}">Continue shopping</a>
             </aside>
         </div>

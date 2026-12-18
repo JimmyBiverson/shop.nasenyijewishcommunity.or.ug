@@ -30,11 +30,15 @@
     </div>
     <div class="product-card-action">
         @if ($product->canBePurchasedWithoutOptions())
-            <form action="{{ route('cart.store', ['product' => $product->id]) }}" method="POST">
-                @csrf
-                <input type="hidden" name="quantity" value="1">
-                <button class="text-action" type="submit">Add to bag <span aria-hidden="true">+</span></button>
-            </form>
+            @auth
+                <form action="{{ route('cart.store', ['product' => $product->id]) }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="quantity" value="1">
+                    <button class="text-action" type="submit">Add to bag <span aria-hidden="true">+</span></button>
+                </form>
+            @else
+                <a class="text-action" href="{{ route('register') }}">Create an account to shop <span aria-hidden="true">→</span></a>
+            @endauth
         @else
             <a class="text-action" href="{{ route('products.show', ['product' => $product->slug]) }}">Select options <span aria-hidden="true">→</span></a>
         @endif
