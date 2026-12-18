@@ -1,0 +1,128 @@
+@extends('layouts.admin')
+
+@section('title', 'Settings | Nasenyi Store Administration')
+
+@section('content')
+<header class="admin-page-heading">
+    <div>
+        <p class="eyebrow">Store settings</p>
+        <h1>Email & payments</h1>
+        <p>Configure delivery notifications and the store's Pesapal merchant connection.</p>
+    </div>
+</header>
+
+<section class="settings-panel" aria-labelledby="email-settings-heading">
+    <div class="settings-panel-heading">
+        <div>
+            <p class="eyebrow">Notifications</p>
+            <h2 id="email-settings-heading">Email delivery</h2>
+        </div>
+        <span class="status-pill {{ $emailConfigured ? 'status-live' : 'status-draft' }}">
+            {{ $emailConfigured ? 'SMTP details saved' : 'Not configured' }}
+        </span>
+    </div>
+    <p class="settings-intro">Customers receive an account welcome email, and the store inbox receives a new-customer notice with a reply-to address. The same SMTP connection can deliver future order updates.</p>
+
+    <form class="admin-product-form settings-form" action="{{ route('admin.settings.email.update') }}" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="form-section">
+            <h3>Store inbox and sender</h3>
+            <div class="form-grid">
+                <label for="admin_address">Store notification email
+                    <input id="admin_address" name="admin_address" type="email" value="{{ old('admin_address', $email['admin_address']) }}" autocomplete="email" required>
+                </label>
+                <label for="from_address">Sender email
+                    <input id="from_address" name="from_address" type="email" value="{{ old('from_address', $email['from_address']) }}" autocomplete="email" required>
+                </label>
+                <label for="from_name">Sender name
+                    <input id="from_name" name="from_name" type="text" value="{{ old('from_name', $email['from_name']) }}" maxlength="120" required>
+                </label>
+            </div>
+        </div>
+
+        <div class="form-section">
+            <h3>SMTP account</h3>
+            <div class="form-grid form-grid-three">
+                <label for="smtp_host">SMTP host
+                    <input id="smtp_host" name="smtp_host" type="text" value="{{ old('smtp_host', $email['smtp_host']) }}" placeholder="smtp.gmail.com" autocomplete="off" required>
+                </label>
+                <label for="smtp_port">Port
+                    <input id="smtp_port" name="smtp_port" type="number" value="{{ old('smtp_port', $email['smtp_port']) }}" min="1" max="65535" required>
+                </label>
+                <label for="smtp_encryption">Encryption
+                    <select id="smtp_encryption" name="smtp_encryption" required>
+                        <option value="starttls" @selected(old('smtp_encryption', $email['smtp_encryption']) === 'starttls')>STARTTLS</option>
+                        <option value="ssl" @selected(old('smtp_encryption', $email['smtp_encryption']) === 'ssl')>SSL / SMTPS</option>
+                    </select>
+                </label>
+                <label for="smtp_username">SMTP username
+                    <input id="smtp_username" name="smtp_username" type="text" value="{{ old('smtp_username', $email['smtp_username']) }}" autocomplete="username" required>
+                </label>
+                <label for="smtp_password">SMTP app password
+                    <input id="smtp_password" name="smtp_password" type="password" value="" autocomplete="new-password" placeholder="{{ $email['password_configured'] ? 'Saved — leave blank to keep it' : 'Enter app password' }}">
+                </label>
+            </div>
+            <p class="settings-hint">For Gmail, use smtp.gmail.com, port 587, STARTTLS, and an app password. Paste the app password without spaces. Saved passwords are encrypted with APP_KEY and never displayed again.</p>
+            <div class="form-actions">
+                <button class="primary-button" type="submit">Save email settings</button>
+            </div>
+        </div>
+    </form>
+
+    <form class="settings-test-form" action="{{ route('admin.settings.email.test') }}" method="POST">
+        @csrf
+        <button class="outline-button" type="submit">Send test email to store inbox</button>
+    </form>
+</section>
+
+<section class="settings-panel" aria-labelledby="pesapal-settings-heading">
+    <div class="settings-panel-heading">
+        <div>
+            <p class="eyebrow">Payment provider</p>
+            <h2 id="pesapal-settings-heading">Pesapal API 3.0</h2>
+        </div>
+        <span class="status-pill {{ $pesapalConfigured ? 'status-live' : 'status-draft' }}">
+            {{ $pesapalConfigured ? 'Credentials saved' : 'Not configured' }}
+        </span>
+    </div>
+    <p class="settings-intro">Enter the merchant consumer key and secret supplied for this store. The connection test requests an access token only; it does not initiate a payment.</p>
+
+    <form class="admin-product-form settings-form" action="{{ route('admin.settings.pesapal.update') }}" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="form-section">
+            <h3>Merchant credentials</h3>
+            <div class="form-grid">
+                <label for="environment">Environment
+                    <select id="environment" name="environment" required>
+                        <option value="sandbox" @selected(old('environment', $pesapal['environment']) === 'sandbox')>Sandbox / test</option>
+                        <option value="live" @selected(old('environment', $pesapal['environment']) === 'live')>Live payments</option>
+                    </select>
+                </label>
+                <label for="consumer_key">Consumer key
+                    <input id="consumer_key" name="consumer_key" type="password" value="" autocomplete="new-password" placeholder="{{ $pesapal['consumer_key_configured'] ? 'Saved — leave blank to keep it' : 'Enter merchant consumer key' }}">
+                </label>
+                <label for="consumer_secret">Consumer secret
+                    <input id="consumer_secret" name="consumer_secret" type="password" value="" autocomplete="new-password" placeholder="{{ $pesapal['consumer_secret_configured'] ? 'Saved — leave blank to keep it' : 'Enter merchant consumer secret' }}">
+                </label>
+            </div>
+            <p class="settings-hint">Use only credentials issued for the client's Pesapal merchant account. Sandbox is selected by default; live credentials are stored separately from source code and encrypted at rest.</p>
+            <div class="form-actions">
+                <button class="primary-button" type="submit">Save Pesapal settings</button>
+            </div>
+        </div>
+    </form>
+
+    <form class="settings-test-form" action="{{ route('admin.settings.pesapal.test') }}" method="POST">
+        @csrf
+        <button class="outline-button" type="submit">Test Pesapal connection</button>
+    </form>
+    <p class="settings-warning">Paid checkout remains unavailable until the store's delivery areas, fees and fulfilment terms are confirmed. No shipping policy or amount is assumed here.</p>
+</section>
+
+<aside class="settings-key-note">
+    <strong>Protect the application key.</strong>
+    <span>Saved credentials depend on Laravel's APP_KEY. Back it up securely and do not change it after saving settings unless you plan to enter the credentials again.</span>
+</aside>
+@endsection
