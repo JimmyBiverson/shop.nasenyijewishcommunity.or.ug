@@ -23,6 +23,8 @@ class CartController extends Controller
             ->keyBy('id');
         $unavailableCount = 0;
         $subtotalCents = 0;
+        $currency = null;
+        $currencyMismatch = false;
         $items = [];
 
         foreach ($cart as $cartKey => $quantity) {
@@ -48,20 +50,23 @@ class CartController extends Controller
             $unitCents = $this->amountToCents($unitPrice);
             $lineCents = $unitCents * $quantity;
             $subtotalCents += $lineCents;
+            $currencyMismatch = $currencyMismatch || ($currency !== null && $currency !== $product->currency);
+            $currency ??= $product->currency;
             $items[] = [
                 'product' => $product,
                 'option' => $option,
                 'cart_key' => (string) $cartKey,
                 'unit_price' => $product->priceLabelFor($unitPrice),
                 'quantity' => $quantity,
-                'line_total' => $this->formatCents($lineCents),
+                'line_total' => $this->formatCents($lineCents, $product->currency),
             ];
         }
 
         return view('store.cart', [
             'items' => $items,
-            'subtotal' => $this->formatCents($subtotalCents),
+            'subtotal' => $currencyMismatch ? '—' : $this->formatCents($subtotalCents, $currency ?? 'USD'),
             'unavailableCount' => $unavailableCount,
+            'currencyMismatch' => $currencyMismatch,
         ]);
     }
 
@@ -86,6 +91,21 @@ class CartController extends Controller
 
         $cartKey = $this->cartKey($product, $optionIndex);
         $cart = session('cart', []);
+        $cartCurrencies = Product::query()
+            ->whereKey(array_map(
+                static fn (string|int $key): int => (int) explode(':', (string) $key, 2)[0],
+                array_keys($cart),
+            ))
+            ->pluck('currency')
+            ->unique()
+            ->values();
+
+        if ($cartCurrencies->count() > 1 || ($cartCurrencies->isNotEmpty() && $cartCurrencies->first() !== $product->currency)) {
+            return back()->withErrors([
+                'cart' => 'Pesapal accepts one currency per payment. Remove the other currency items before adding this product.',
+            ]);
+        }
+
         $newQuantity = (int) ($cart[$cartKey] ?? 0) + $quantity;
         $stockQuantity = $option['stock_quantity'] ?? $product->stock_quantity;
 
@@ -155,13 +175,15 @@ class CartController extends Controller
             : $product->id.':'.$optionIndex;
     }
 
-    private function formatCents(int $amount): string
+    private function formatCents(int $amount, string $currency): string
     {
-        return '$'.number_format(intdiv($amount, 100), 0, '.', ',').'.'.str_pad(
+        $formatted = number_format(intdiv($amount, 100), 0, '.', ',').'.'.str_pad(
             (string) ($amount % 100),
             2,
             '0',
             STR_PAD_LEFT,
         );
+
+        return $currency === 'USD' ? '$'.$formatted : $currency.' '.$formatted;
     }
 }

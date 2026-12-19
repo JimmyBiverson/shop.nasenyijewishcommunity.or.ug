@@ -21,7 +21,7 @@
             {{ $emailConfigured ? 'SMTP details saved' : 'Not configured' }}
         </span>
     </div>
-    <p class="settings-intro">Customers receive an account welcome email, and the store inbox receives a new-customer notice with a reply-to address. The same SMTP connection can deliver future order updates.</p>
+    <p class="settings-intro">Customers receive an account welcome email, and the store inbox receives new-customer and order notices with a reply-to address. Payment confirmations are sent after Pesapal verification.</p>
 
     <form class="admin-product-form settings-form" action="{{ route('admin.settings.email.update') }}" method="POST">
         @csrf
@@ -128,7 +128,37 @@
         @csrf
         <button class="outline-button" type="submit">Test Pesapal connection</button>
     </form>
-    <p class="settings-warning">This configures Pesapal and registers the shop’s notification URL. Customer order checkout remains disabled until order processing and delivery terms are configured.</p>
+    <p class="settings-warning">Paid checkout becomes available only when merchant credentials, a registered IPN, and confirmed delivery areas, fees, and terms are configured.</p>
+</section>
+
+<section class="settings-panel" aria-labelledby="delivery-settings-heading">
+    <div class="settings-panel-heading">
+        <div>
+            <p class="eyebrow">Checkout requirements</p>
+            <h2 id="delivery-settings-heading">Delivery areas and fees</h2>
+        </div>
+        <span class="status-pill {{ $delivery['configured'] ? 'status-live' : 'status-draft' }}">
+            {{ $delivery['configured'] ? 'Delivery policy configured' : 'Checkout disabled' }}
+        </span>
+    </div>
+    <p class="settings-intro">Set the areas you serve and the fee per currency. There are no assumed delivery prices. Add one line per area and currency in the format shown below.</p>
+    <form class="admin-product-form settings-form" action="{{ route('admin.settings.delivery.update') }}" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="form-section">
+            <label for="delivery_zones">Delivery areas and fees
+                <textarea id="delivery_zones" name="delivery_zones" rows="6" maxlength="6000" placeholder="Kampala | UG | UGX | 10000.00&#10;Kampala | UG | USD | 5.00">{{ old('delivery_zones', $delivery['zones']) }}</textarea>
+            </label>
+            <p class="settings-hint">Format: Area name | ISO 3166-1 alpha-2 country code | ISO 4217 currency code | fee. A customer can check out only when their order currency has a matching delivery option.</p>
+            <label for="fulfillment_terms">Fulfilment and refund terms
+                <textarea id="fulfillment_terms" name="fulfillment_terms" rows="5" maxlength="5000" placeholder="Enter confirmed delivery/pickup timing, contact instructions, and cancellation/refund terms.">{{ old('fulfillment_terms', $delivery['terms']) }}</textarea>
+            </label>
+            <p class="settings-hint">Checkout remains disabled until at least one valid delivery area and these terms are saved.</p>
+            <div class="form-actions">
+                <button class="primary-button" type="submit">Save delivery settings</button>
+            </div>
+        </div>
+    </form>
 </section>
 
 <aside class="settings-key-note">

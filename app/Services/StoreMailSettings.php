@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Mail\CustomerRegistered;
 use App\Mail\CustomerWelcome;
+use App\Mail\OrderPaid;
+use App\Mail\OrderPlaced;
 use App\Mail\StoreTestMail;
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Mail\MailManager;
@@ -43,6 +46,48 @@ class StoreMailSettings
         try {
             Mail::to($adminAddress)->send(new CustomerRegistered($user));
             Mail::to($user->email)->send(new CustomerWelcome($user));
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public function sendOrderPlaced(Order $order): bool
+    {
+        if (! $this->configure()) {
+            return false;
+        }
+
+        $values = $this->settings->all();
+        $order->loadMissing(['user', 'items']);
+
+        try {
+            Mail::to($values['email.admin_address'])->send(new OrderPlaced($order));
+            Mail::to($order->user->email)->send(new OrderPlaced($order));
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public function sendOrderPaid(Order $order): bool
+    {
+        if (! $this->configure()) {
+            return false;
+        }
+
+        $values = $this->settings->all();
+        $order->loadMissing(['user', 'items']);
+
+        try {
+            Mail::to($values['email.admin_address'])->send(new OrderPaid($order));
+            Mail::to($order->user->email)->send(new OrderPaid($order));
         } catch (TransportExceptionInterface $exception) {
             report($exception);
 

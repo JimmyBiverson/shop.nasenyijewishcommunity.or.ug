@@ -16,11 +16,17 @@
     @if ($errors->has('cart'))
         <p class="notice notice-error" role="alert">{{ $errors->first('cart') }}</p>
     @endif
+    @if ($errors->has('checkout'))
+        <p class="notice notice-error" role="alert">{{ $errors->first('checkout') }}</p>
+    @endif
     @if (session('success'))
         <p class="notice notice-success" role="status">{{ session('success') }}</p>
     @endif
     @if ($unavailableCount > 0)
         <p class="notice notice-error" role="alert">{{ $unavailableCount }} item(s) in your bag are no longer available and are not included in the subtotal.</p>
+    @endif
+    @if ($currencyMismatch)
+        <p class="notice notice-error" role="alert">Pesapal accepts one currency per payment. Remove items in other currencies before checkout.</p>
     @endif
 
     @if (count($items) > 0)
@@ -61,7 +67,10 @@
             <aside class="cart-summary">
                 <p class="eyebrow">Order summary</p>
                 <div class="summary-row"><span>Subtotal</span><strong>{{ $subtotal }}</strong></div>
-                <p class="summary-note">Online payment will be available after the shop’s order processing and delivery options are configured.</p>
+                @if (! $currencyMismatch)
+                    <a class="primary-button" href="{{ route('checkout.show') }}">Continue to checkout</a>
+                @endif
+                <p class="summary-note">Checkout is available when the administrator has saved Pesapal and matching delivery-area settings.</p>
                 <a class="outline-button" href="{{ route('shop.index') }}">Continue shopping</a>
             </aside>
         </div>

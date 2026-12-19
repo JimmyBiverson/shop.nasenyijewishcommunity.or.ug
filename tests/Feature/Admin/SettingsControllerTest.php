@@ -90,6 +90,7 @@ class SettingsControllerTest extends TestCase
                 'status' => '200',
                 'token' => 'production-access-token',
             ]),
+            'https://pay.pesapal.com/v3/api/URLSetup/GetIpnList' => Http::response([]),
             'https://pay.pesapal.com/v3/api/URLSetup/RegisterIPN' => Http::response([
                 'status' => '200',
                 'url' => 'https://shop.example/payments/pesapal/ipn',
@@ -110,11 +111,48 @@ class SettingsControllerTest extends TestCase
 
         $this->assertSame('production', app(StoreSettings::class)->all()['payments.pesapal.environment']);
         $this->assertSame('8f69231f-e317-46b8-b16c-f9ac50cecc6b', app(StoreSettings::class)->all()['payments.pesapal.notification_id']);
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
         Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/URLSetup/RegisterIPN')
             && $request->hasHeader('Authorization', 'Bearer production-access-token')
             && $request['url'] === 'https://shop.example/payments/pesapal/ipn'
             && $request['ipn_notification_type'] === 'GET');
+    }
+
+    public function test_registering_an_existing_shop_ipn_reuses_its_id(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        config(['app.url' => 'https://shop.example']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://cybqa.pesapal.com/pesapalv3/api/Auth/RequestToken' => Http::response([
+                'status' => '200',
+                'token' => 'sandbox-access-token',
+            ]),
+            'https://cybqa.pesapal.com/pesapalv3/api/URLSetup/GetIpnList' => Http::response([
+                [
+                    'url' => 'https://shop.example/payments/pesapal/ipn',
+                    'ipn_id' => '8f69231f-e317-46b8-b16c-f9ac50cecc6b',
+                    'status' => '200',
+                ],
+            ]),
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.settings.pesapal.update'), [
+                'environment' => 'sandbox',
+                'consumer_key' => 'sandbox-merchant-key',
+                'consumer_secret' => 'sandbox-merchant-secret',
+                'current_password' => 'password',
+                'register_ipn' => '1',
+            ])
+            ->assertRedirect(route('admin.settings.index'))
+            ->assertSessionHas('success', 'Pesapal settings saved and the shop IPN registered.');
+
+        $this->assertSame(
+            '8f69231f-e317-46b8-b16c-f9ac50cecc6b',
+            app(StoreSettings::class)->all()['payments.pesapal.notification_id'],
+        );
+        Http::assertSentCount(2);
     }
 
     public function test_production_settings_require_new_credentials_when_changing_environment(): void

@@ -52,9 +52,8 @@
                 </datalist>
             </label>
             <label>Currency
-                <select name="currency" required>
-                    <option value="USD" @selected(old('currency', $product->currency ?: 'USD') === 'USD')>USD — US Dollar</option>
-                </select>
+                <input type="text" name="currency" value="{{ old('currency', $product->currency ?: 'USD') }}" maxlength="3" pattern="[A-Z]{3}" autocomplete="off" required>
+                <span class="settings-hint">Use a three-letter ISO currency code accepted by the shop’s Pesapal merchant, such as USD or UGX.</span>
             </label>
         </div>
         <label>Short description

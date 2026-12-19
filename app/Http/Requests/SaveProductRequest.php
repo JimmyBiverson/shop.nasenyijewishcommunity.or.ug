@@ -52,7 +52,7 @@ class SaveProductRequest extends FormRequest
             'slug' => ['required', 'string', 'alpha_dash', 'max:180', Rule::unique('products', 'slug')->ignore($ignoreId)],
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($ignoreId)],
             'category' => ['required', 'string', 'max:120'],
-            'currency' => ['required', Rule::in(['USD'])],
+            'currency' => ['required', 'string', 'regex:/\A[A-Z]{3}\z/'],
             'price' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'sale_price' => ['nullable', 'numeric', 'gt:0', 'lt:price'],
             'price_max' => ['nullable', 'numeric', 'gte:price', 'max:99999999.99'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\PesapalClient;
+use App\Services\StoreDeliveryOptions;
 use App\Services\StoreMailSettings;
 use App\Services\StoreSettings;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,7 @@ class SettingsController extends Controller
         StoreSettings $settings,
         StoreMailSettings $mailSettings,
         PesapalClient $pesapalClient,
+        StoreDeliveryOptions $deliveryOptions,
     ): View {
         $values = $settings->all();
 
@@ -44,7 +46,27 @@ class SettingsController extends Controller
             ],
             'emailConfigured' => $mailSettings->isConfigured(),
             'pesapalConfigured' => $pesapalClient->isConfigured(),
+            'delivery' => [
+                'zones' => $deliveryOptions->zonesAsText(),
+                'terms' => $deliveryOptions->fulfillmentTerms(),
+                'configured' => $deliveryOptions->isConfigured(),
+            ],
         ]);
+    }
+
+    public function updateDelivery(Request $request, StoreDeliveryOptions $deliveryOptions): RedirectResponse
+    {
+        $validated = $request->validate([
+            'delivery_zones' => ['nullable', 'string', 'max:6000'],
+            'fulfillment_terms' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $deliveryOptions->save(
+            $validated['delivery_zones'] ?? '',
+            $validated['fulfillment_terms'] ?? '',
+        );
+
+        return redirect()->route('admin.settings.index')->with('success', 'Delivery options saved. Paid checkout is available only when delivery areas and terms are complete.');
     }
 
     public function updateEmail(Request $request, StoreSettings $settings): RedirectResponse

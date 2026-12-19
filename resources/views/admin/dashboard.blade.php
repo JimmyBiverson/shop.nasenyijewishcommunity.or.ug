@@ -17,12 +17,20 @@
     <article class="admin-stat"><span>Draft products</span><strong>{{ number_format($draftProducts) }}</strong></article>
     <article class="admin-stat"><span>Registered customers</span><strong>{{ number_format($registeredCustomers) }}</strong></article>
     <article class="admin-stat"><span>Low-stock products</span><strong>{{ number_format($lowStockProducts) }}</strong></article>
+    <article class="admin-stat"><span>Total orders</span><strong>{{ number_format($totalOrders) }}</strong></article>
+    <article class="admin-stat"><span>Awaiting payment</span><strong>{{ number_format($pendingOrders) }}</strong></article>
 </section>
 
 <section class="admin-empty-panel">
     <p class="eyebrow">Sales overview</p>
-    <h2>$0.00 verified revenue</h2>
-    <p>Sales and order figures will appear after secure checkout and verified Pesapal payments are connected. No transactions have been counted as paid.</p>
+    <h2>Verified revenue</h2>
+    @if ($revenueByCurrency->isEmpty())
+        <p>No Pesapal payments have been verified yet.</p>
+    @else
+        @foreach ($revenueByCurrency as $revenue)
+            <p><strong>{{ $revenue->currency }} {{ number_format((float) $revenue->revenue, 2) }}</strong></p>
+        @endforeach
+    @endif
 </section>
 
 <section class="admin-quick-actions">
@@ -31,6 +39,7 @@
         <a href="{{ route('admin.products.create') }}">Add a product <span aria-hidden="true">→</span></a>
         <a href="{{ route('admin.products.index') }}">Manage products <span aria-hidden="true">→</span></a>
         <a href="{{ route('admin.customers.index') }}">View customers <span aria-hidden="true">→</span></a>
+        <a href="{{ route('admin.orders.index') }}">Manage orders <span aria-hidden="true">→</span></a>
     </div>
 </section>
 @endsection

@@ -98,7 +98,9 @@ class AuthController extends Controller
 
     public function account(): View
     {
-        return view('account.index');
+        return view('account.index', [
+            'orders' => auth()->user()->orders()->latest()->limit(5)->get(),
+        ]);
     }
 
     public function logout(Request $request): RedirectResponse

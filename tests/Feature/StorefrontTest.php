@@ -231,6 +231,28 @@ class StorefrontTest extends TestCase
         ], Product::query()->where('slug', 'custom-kippah')->firstOrFail()->purchaseOptions());
     }
 
+    public function test_admin_can_price_products_in_an_iso_currency_code(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.products.store'), [
+                'name' => 'Ugandan Shilling Kippah',
+                'slug' => 'ugandan-shilling-kippah',
+                'category' => 'Designer Crafts',
+                'currency' => 'UGX',
+                'price' => '12000.00',
+                'variants' => '',
+                'is_published' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $this->assertDatabaseHas('products', [
+            'slug' => 'ugandan-shilling-kippah',
+            'currency' => 'UGX',
+        ]);
+    }
+
     public function test_admin_can_change_a_product_price(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

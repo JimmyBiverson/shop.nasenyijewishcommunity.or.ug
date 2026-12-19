@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Order;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -57,8 +58,15 @@ class PesapalClient
     public function registerIpn(): string
     {
         $url = $this->publicNotificationUrl();
+        $token = $this->accessToken();
+        $existingNotificationId = $this->registeredIpnId($url, $token);
+
+        if ($existingNotificationId !== null) {
+            return $existingNotificationId;
+        }
+
         $data = $this->json(
-            fn (): Response => $this->request()->withToken($this->accessToken())->post('/URLSetup/RegisterIPN', [
+            fn (): Response => $this->request()->withToken($token)->post('/URLSetup/RegisterIPN', [
                 'url' => $url,
                 'ipn_notification_type' => 'GET',
             ]),
@@ -75,6 +83,76 @@ class PesapalClient
         }
 
         return strtolower($notificationId);
+    }
+
+    /**
+     * @return array{trackingId: string, checkoutUrl: string}
+     */
+    public function submitOrder(Order $order): array
+    {
+        $notificationId = $this->notificationId();
+
+        if (! $this->isConfigured() || $notificationId === null) {
+            throw new InvalidArgumentException('Save Pesapal credentials and register this shop’s IPN before checkout.');
+        }
+
+        $nameParts = preg_split('/\s+/u', trim($order->recipient_name), 2) ?: [];
+        $data = $this->json(
+            fn (): Response => $this->request()->withToken($this->accessToken())->post('/Transactions/SubmitOrderRequest', [
+                'id' => $order->reference,
+                'currency' => $order->currency,
+                'amount' => (float) $order->total,
+                'description' => 'Nasenyi Store order '.$order->reference,
+                'callback_url' => $this->publicRouteUrl('payments.callback'),
+                'cancellation_url' => $this->publicRouteUrl('payments.cancel', ['order' => $order->reference]),
+                'notification_id' => $notificationId,
+                'billing_address' => [
+                    'email_address' => $order->user->email,
+                    'phone_number' => $order->phone_number,
+                    'country_code' => $order->country_code,
+                    'first_name' => $nameParts[0] ?? '',
+                    'last_name' => $nameParts[1] ?? '',
+                    'line_1' => $order->address_line_1,
+                    'line_2' => $order->address_line_2 ?? '',
+                    'city' => $order->city,
+                ],
+            ]),
+            'order submission',
+        );
+        $trackingId = $data['order_tracking_id'] ?? null;
+        $checkoutUrl = $data['redirect_url'] ?? null;
+
+        if (
+            ($data['merchant_reference'] ?? null) !== $order->reference
+            || ! is_string($trackingId)
+            || ! Str::isUuid($trackingId)
+            || ! is_string($checkoutUrl)
+            || ! $this->isCheckoutUrl($checkoutUrl)
+        ) {
+            throw new UnexpectedValueException('Pesapal returned an invalid checkout response.');
+        }
+
+        return [
+            'trackingId' => strtolower($trackingId),
+            'checkoutUrl' => $checkoutUrl,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function transactionStatus(string $trackingId): array
+    {
+        if (! Str::isUuid($trackingId)) {
+            throw new InvalidArgumentException('Pesapal returned an invalid transaction tracking ID.');
+        }
+
+        return $this->json(
+            fn (): Response => $this->request()->withToken($this->accessToken())->get('/Transactions/GetTransactionStatus', [
+                'orderTrackingId' => $trackingId,
+            ]),
+            'transaction status verification',
+        );
     }
 
     private function accessToken(): string
@@ -122,7 +200,15 @@ class PesapalClient
 
     private function publicNotificationUrl(): string
     {
-        $url = $this->notificationUrl();
+        return $this->publicRouteUrl('pesapal.ipn');
+    }
+
+    /**
+     * @param  array<string, int|string>  $parameters
+     */
+    private function publicRouteUrl(string $routeName, array $parameters = []): string
+    {
+        $url = rtrim((string) config('app.url'), '/').route($routeName, $parameters, absolute: false);
         $parts = parse_url($url);
 
         if (
@@ -138,6 +224,52 @@ class PesapalClient
         }
 
         return $url;
+    }
+
+    private function registeredIpnId(string $url, string $token): ?string
+    {
+        try {
+            $response = $this->request()->withToken($token)->get('/URLSetup/GetIpnList');
+        } catch (ConnectionException) {
+            throw new RuntimeException('The shop server could not connect to Pesapal over HTTPS.');
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException("Pesapal returned HTTP {$response->status()} while checking registered IPNs.");
+        }
+
+        $registeredIpns = $response->json();
+
+        if (! is_array($registeredIpns)) {
+            throw new UnexpectedValueException('Pesapal returned an invalid registered IPN list.');
+        }
+
+        foreach ($registeredIpns as $registeredIpn) {
+            if (
+                is_array($registeredIpn)
+                && ($registeredIpn['url'] ?? null) === $url
+                && is_string($registeredIpn['ipn_id'] ?? null)
+                && Str::isUuid($registeredIpn['ipn_id'])
+                && in_array($registeredIpn['status'] ?? '200', [200, '200'], true)
+            ) {
+                return strtolower($registeredIpn['ipn_id']);
+            }
+        }
+
+        return null;
+    }
+
+    private function isCheckoutUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        $pesapalHost = parse_url($this->baseUrl(), PHP_URL_HOST);
+
+        return filter_var($url, FILTER_VALIDATE_URL)
+            && ($parts['scheme'] ?? null) === 'https'
+            && strtolower($parts['host'] ?? '') === $pesapalHost
+            && (! isset($parts['port']) || $parts['port'] === 443)
+            && ! isset($parts['user'])
+            && ! isset($parts['pass']);
     }
 
     /**
